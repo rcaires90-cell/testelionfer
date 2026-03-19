@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lionfer Sucatas — Sistema IA</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{font-family:'IBM Plex Sans',sans-serif;box-sizing:border-box}
+.mono{font-family:'IBM Plex Mono',monospace}
+:root{--bg:#0A1017;--sidebar:#0D1520;--card:#111C28;--border:#1E2D3D;--accent:#F59E0B;--accent2:#3B82F6;--text:#E2EBF4;--muted:#4A6278}
+body{background:var(--bg);color:var(--text)}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1E3A52;border-radius:4px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes glow{0%,100%{box-shadow:0 0 8px rgba(245,158,11,.3)}50%{box-shadow:0 0 20px rgba(245,158,11,.7)}}
+.fade-up{animation:fadeUp .2s ease}
+.spin{animation:spin 1s linear infinite}
+.pulse{animation:pulse 1.5s ease infinite}
+.glow{animation:glow 2s ease infinite}
+input,select,textarea{background:#0D1C2B!important;color:#E2EBF4!important;border-color:#1E3A52!important}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#F59E0B!important;box-shadow:0 0 0 2px rgba(245,158,11,.2)!important}
+input::placeholder,textarea::placeholder{color:#2E4A62}
+.sidebar-btn{transition:all .12s ease;border-left:2px solid transparent}
+.sidebar-btn.active{border-left-color:#F59E0B;background:rgba(245,158,11,.08);color:#F59E0B}
+.sidebar-btn:not(.active):hover{background:rgba(255,255,255,.04);color:#7EAFD4}
+.table-row{transition:background .1s}
+.table-row:hover{background:rgba(255,255,255,.025)}
+.btn-primary{background:#F59E0B;color:#000;font-weight:700;transition:all .15s;border-radius:10px}
+.btn-primary:hover{background:#FBBF24;transform:translateY(-1px);box-shadow:0 4px 15px rgba(245,158,11,.3)}
+.btn-secondary{background:rgba(255,255,255,.07);color:#9BB8D4;font-weight:600;transition:all .15s;border-radius:10px}
+.btn-secondary:hover{background:rgba(255,255,255,.12);color:#E2EBF4}
+.btn-danger{background:rgba(239,68,68,.15);color:#FCA5A5;font-weight:600;transition:all .15s;border-radius:10px}
+.btn-danger:hover{background:rgba(239,68,68,.25)}
+.btn-success{background:rgba(34,197,94,.15);color:#86EFAC;font-weight:600;transition:all .15s;border-radius:10px}
+.btn-success:hover{background:rgba(34,197,94,.25)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px}
+.kpi{border-radius:14px;transition:transform .15s,box-shadow .15s}
+.kpi:hover{transform:translateY(-2px)}
+.ai-msg-user{background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.2);border-radius:14px 14px 4px 14px}
+.ai-msg-ai{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.15);border-radius:4px 14px 14px 14px}
+.ai-msg-tool{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:8px}
+.ai-typing{display:flex;gap:4px;align-items:center;padding:12px 16px}
+.ai-typing span{width:6px;height:6px;background:#F59E0B;border-radius:50%;animation:pulse 1.2s ease infinite}
+.ai-typing span:nth-child(2){animation-delay:.2s}
+.ai-typing span:nth-child(3){animation-delay:.4s}
+.neon-border{border:1px solid rgba(245,158,11,.3);box-shadow:inset 0 0 30px rgba(245,158,11,.03)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback,useMemo}=React;
+
+// ═══ UTILS ═══
+const R$=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v||0);
+const Num=(v,d=0)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v||0);
+const Dt=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
+const hoje=()=>new Date().toISOString().split('T')[0];
+const uid=()=>Math.random().toString(36).substr(2,9).toUpperCase();
+const key44=()=>Array.from({length:44},()=>Math.floor(Math.random()*10)).join('');
+const proto=()=>String(Math.floor(Math.random()*9e11+1e11));
+const UFS=['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
+
+// ═══ DADOS INICIAIS ═══
+const INIT_CLIENTES=[
+  {id:'c1',razao:'Gerdau Açominas S.A.',cnpj:'33.611.500/0001-19',ie:'123.456.789.001',end:'Rodovia BR-040, KM 788',cidade:'Ouro Branco',uf:'MG',tel:'(31) 3741-8000',email:'compras@gerdau.com.br',ativo:true},
+  {id:'c2',razao:'Usiminas S.A.',cnpj:'60.894.730/0001-05',ie:'987.654.321.002',end:'Av. do Aço, 4500',cidade:'Ipatinga',uf:'MG',tel:'(31) 3822-7000',email:'sucata@usiminas.com',ativo:true},
+  {id:'c3',razao:'ArcelorMittal Brasil S.A.',cnpj:'38.469.459/0001-93',ie:'456.789.012.003',end:'Av. Carandaí, 1115',cidade:'Belo Horizonte',uf:'MG',tel:'(31) 3219-1122',email:'materiais@arcelormittal.com',ativo:true},
+];
+const INIT_FORNECEDORES=[
+  {id:'s1',tipo:'PJ',nome:'Sucatão ABC Ltda.',doc:'12.345.678/0001-90',rg_ie:'234.567.890/SP-4',cidade:'Campinas',uf:'SP',tel:'(19) 99123-4567',pix:'12345678000190',ativo:true},
+  {id:'s2',tipo:'PF',nome:'José Aparecido Silva',doc:'123.456.789-00',rg_ie:'12.345.678-9',cidade:'Jundiaí',uf:'SP',tel:'(11) 98888-1234',pix:'12345678900',ativo:true},
+  {id:'s3',tipo:'PF',nome:'Maria de Fátima Souza',doc:'987.654.321-00',rg_ie:'98.765.432-1',cidade:'Campinas',uf:'SP',tel:'(19) 97777-9876',pix:'98765432100',ativo:true},
+  {id:'s4',tipo:'PJ',nome:'Ferro & Aço Comércio Ltda.',doc:'45.678.901/0001-23',rg_ie:'678.901.234/SP-5',cidade:'Sorocaba',uf:'SP',tel:'(15) 3222-4444',pix:'45678901000123',ativo:true},
+];
+const INIT_PRODUTOS=[
+  {id:'p1',nome:'Sucata de Ferro (Misto)',ncm:'7204.49.00',un:'TON',descNfe:'SUCATA DE FERRO E ACO NAO LIGADO - NCM 7204.49.00',precoRef:420},
+  {id:'p2',nome:'Sucata de Aço Inox',ncm:'7204.21.00',un:'TON',descNfe:'SUCATA DE ACO INOXIDAVEL - NCM 7204.21.00',precoRef:2100},
+  {id:'p3',nome:'Sucata de Ferro Fundido',ncm:'7204.10.00',un:'TON',descNfe:'SUCATA DE FERRO FUNDIDO - NCM 7204.10.00',precoRef:380},
+  {id:'p4',nome:'Sucata de Aço Especial',ncm:'7204.29.00',un:'TON',descNfe:'SUCATA DE ACOS LIGADOS - NCM 7204.29.00',precoRef:650},
+];
+const INIT_COMPRAS=[
+  {id:'pc1',fornId:'s1',prodId:'p1',data:'2026-03-05',pesoBruto:24500,tara:6200,pesoLiq:18300,precoTon:430,total:7869,pag:'PIX',placa:'BRA-2E19',obs:'',status:'pago'},
+  {id:'pc2',fornId:'s2',prodId:'p1',data:'2026-03-08',pesoBruto:8300,tara:3100,pesoLiq:5200,precoTon:420,total:2184,pag:'PIX',placa:'ABC-1234',obs:'Catador regular',status:'pago'},
+  {id:'pc3',fornId:'s4',prodId:'p2',data:'2026-03-12',pesoBruto:12800,tara:5600,pesoLiq:7200,precoTon:2050,total:14760,pag:'TED',placa:'XYZ-5678',obs:'',status:'pago'},
+  {id:'pc4',fornId:'s3',prodId:'p3',data:'2026-03-15',pesoBruto:6400,tara:2800,pesoLiq:3600,precoTon:390,total:1404,pag:'Dinheiro',placa:'DEF-9012',obs:'',status:'pendente'},
+  {id:'pc5',fornId:'s1',prodId:'p1',data:'2026-03-18',pesoBruto:31000,tara:7500,pesoLiq:23500,precoTon:435,total:10222.50,pag:'TED',placa:'BRA-2E19',obs:'',status:'pago'},
+];
+const INIT_VENDAS=[
+  {id:'v1',clientId:'c1',prodId:'p1',data:'2026-03-10',qtdKg:18300,precoTon:540,total:9882,cfop:'6101',cst:'51',pis:163.05,cofins:751.03,status:'nfe_emitida',nfeId:'nfe1',venc:'2026-03-25'},
+  {id:'v2',clientId:'c2',prodId:'p2',data:'2026-03-13',qtdKg:7200,precoTon:2500,total:18000,cfop:'6101',cst:'51',pis:297.00,cofins:1368.00,status:'nfe_emitida',nfeId:'nfe2',venc:'2026-03-30'},
+  {id:'v3',clientId:'c3',prodId:'p1',data:'2026-03-18',qtdKg:23500,precoTon:550,total:12925,cfop:'6101',cst:'51',pis:213.26,cofins:982.30,status:'rascunho',nfeId:null,venc:'2026-04-05'},
+];
+const INIT_NFES=[
+  {id:'nfe1',vendaId:'v1',numero:'000001',serie:'1',chave:'35260312345678000190550010000000011234567890',protocolo:'135260012345678',status:'autorizada',emissao:'2026-03-10',valor:9882},
+  {id:'nfe2',vendaId:'v2',numero:'000002',serie:'1',chave:'35260312345678000190550010000000021234567891',protocolo:'135260012345679',status:'autorizada',emissao:'2026-03-13',valor:18000},
+];
+const INIT_PAGAR=[
+  {id:'pay1',desc:'Compra sucata - Sucatão ABC Ltda.',valor:7869,venc:'2026-03-07',status:'pago',pago_em:'2026-03-07',tipo:'compra'},
+  {id:'pay2',desc:'Compra sucata - José Aparecido Silva',valor:2184,venc:'2026-03-09',status:'pago',pago_em:'2026-03-09',tipo:'compra'},
+  {id:'pay3',desc:'Compra sucata - Ferro & Aço Comércio',valor:14760,venc:'2026-03-14',status:'pago',pago_em:'2026-03-14',tipo:'compra'},
+  {id:'pay4',desc:'Compra sucata - Maria de Fátima Souza',valor:1404,venc:'2026-03-20',status:'aberto',pago_em:null,tipo:'compra'},
+  {id:'pay5',desc:'Compra sucata - Sucatão ABC Ltda.',valor:10222.50,venc:'2026-03-20',status:'aberto',pago_em:null,tipo:'compra'},
+  {id:'pay6',desc:'Aluguel galpão - Março/2026',valor:3500,venc:'2026-03-10',status:'pago',pago_em:'2026-03-10',tipo:'despesa'},
+  {id:'pay7',desc:'Energia elétrica - Fev/2026',valor:1200,venc:'2026-03-25',status:'aberto',pago_em:null,tipo:'despesa'},
+  {id:'pay8',desc:'Combustível e transporte',valor:850,venc:'2026-03-31',status:'aberto',pago_em:null,tipo:'despesa'},
+];
+const INIT_RECEBER=[
+  {id:'rec1',desc:'NF-e 000001 - Gerdau Açominas',valor:9882,venc:'2026-03-25',status:'aberto',recebido_em:null,tipo:'venda'},
+  {id:'rec2',desc:'NF-e 000002 - Usiminas S.A.',valor:18000,venc:'2026-03-30',status:'aberto',recebido_em:null,tipo:'venda'},
+];
+
+// ═══ LOCALSTORAGE ═══
+const LS_KEY='lionfer_v2';
+const saveLS=(data)=>{try{localStorage.setItem(LS_KEY,JSON.stringify(data));}catch(e){}};
+const loadLS=()=>{try{const d=localStorage.getItem(LS_KEY);return d?JSON.parse(d):null;}catch(e){return null;}};
+
+// ═══ UI COMPONENTS ═══
+const Badge=({t,c='gray'})=>{
+  const m={green:'bg-green-900/40 text-green-300 border border-green-700/30',red:'bg-red-900/40 text-red-300 border border-red-700/30',yellow:'bg-yellow-900/40 text-yellow-300 border border-yellow-700/30',blue:'bg-blue-900/40 text-blue-300 border border-blue-700/30',gray:'bg-slate-800/60 text-slate-400 border border-slate-700/30',orange:'bg-orange-900/40 text-orange-300 border border-orange-700/30',purple:'bg-purple-900/40 text-purple-300 border border-purple-700/30',amber:'bg-amber-900/40 text-amber-300 border border-amber-700/30'};
+  return <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold ${m[c]||m.gray}`}>{t}</span>;
+};
+
+const Modal=({open,title,onClose,children,wide,full})=>{
+  if(!open)return null;
+  return(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{background:'rgba(0,0,0,.8)',backdropFilter:'blur(4px)'}}>
+      <div className={`card w-full fade-up ${full?'max-w-4xl':wide?'max-w-2xl':'max-w-lg'} max-h-[90vh] overflow-y-auto neon-border`}>
+        <div className="sticky top-0 flex items-center justify-between px-6 py-4 border-b z-10" style={{background:'var(--card)',borderColor:'var(--border)'}}>
+          <h3 className="font-bold text-amber-400 tracking-wide">{title}</h3>
+          <button onClick={onClose} className="text-slate-500 hover:text-slate-200 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition text-lg">✕</button>
+        </div>
+        <div className="px-6 py-5">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+const Inp=({label,type='text',value,onChange,req,ph,ro,hi,min,step})=>(
+  <div>
+    {label&&<label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">{label}{req&&<span className="text-amber-500 ml-1">*</span>}</label>}
+    <input type={type} value={value??''} onChange={e=>onChange&&onChange(e.target.value)} readOnly={ro} placeholder={ph} min={min} step={step}
+      className={`w-full border rounded-lg px-3 py-2 text-sm transition ${ro?'opacity-50 cursor-default':'cursor-text'} ${hi?'border-amber-500 text-amber-300 font-bold':''}`}/>
+  </div>
+);
+const Sel=({label,value,onChange,req,options,ph='Selecionar...'})=>(
+  <div>
+    {label&&<label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">{label}{req&&<span className="text-amber-500 ml-1">*</span>}</label>}
+    <select value={value??''} onChange={e=>onChange(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
+      <option value="">{ph}</option>
+      {options.map(o=><option key={o.v} value={o.v}>{o.l}</option>)}
+    </select>
+  </div>
+);
+const TA=({label,value,onChange,rows=2})=>(
+  <div>
+    {label&&<label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">{label}</label>}
+    <textarea value={value??''} onChange={e=>onChange(e.target.value)} rows={rows} className="w-full border rounded-lg px-3 py-2 text-sm resize-none"/>
+  </div>
+);
+const Divider=({label})=><div className="flex items-center gap-3 my-4"><div className="flex-1 border-t" style={{borderColor:'var(--border)'}}><span className="bg-transparent px-2 text-xs text-slate-500 uppercase tracking-widest">{label}</span></div></div>;
+
+const KPI=({label,value,sub,color,icon,onClick})=>{
+  const colors={amber:'border-amber-500/50 bg-amber-900/10',blue:'border-blue-500/50 bg-blue-900/10',green:'border-green-500/50 bg-green-900/10',red:'border-red-500/50 bg-red-900/10',purple:'border-purple-500/50 bg-purple-900/10'};
+  const tc={amber:'text-amber-300',blue:'text-blue-300',green:'text-green-300',red:'text-red-300',purple:'text-purple-300'};
+  const c=color||'amber';
+  return(
+    <div onClick={onClick} className={`kpi border-l-2 p-4 ${colors[c]} ${onClick?'cursor-pointer':''}`} style={{background:'rgba(255,255,255,.02)',borderTop:'1px solid var(--border)',borderRight:'1px solid var(--border)',borderBottom:'1px solid var(--border)',borderRadius:'12px'}}>
+      <div className="flex items-start justify-between">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold leading-tight">{label}</p>
+          <p className={`text-xl font-black mt-1 mono ${tc[c]}`}>{value}</p>
+          {sub&&<p className="text-xs text-slate-600 mt-0.5 truncate">{sub}</p>}
+        </div>
+        <span className="text-2xl ml-2 opacity-60">{icon}</span>
+      </div>
+    </div>
+  );
+};
+
+const FormActions=({onClose,onSave,saving,saveLabel='Salvar'})=>(
+  <div className="flex gap-3 justify-end pt-5 mt-5 border-t" style={{borderColor:'var(--border)'}}>
+    <button onClick={onClose} className="btn-secondary px-4 py-2 text-sm">Cancelar</button>
+    <button onClick={onSave} disabled={saving} className="btn-primary px-5 py-2 text-sm flex items-center gap-2">
+      {saving&&<span className="spin" style={{width:12,height:12,border:'2px solid rgba(0,0,0,.3)',borderTopColor:'#000',borderRadius:'50%',display:'inline-block'}}/>}
+      {saveLabel}
+    </button>
+  </div>
+);
+
+// ═══ PAGES ═══
+const Login=({onLogin})=>{
+  const [u,setU]=useState('admin');
+  const [p,setP]=useState('lionfer2026');
+  const [err,setErr]=useState('');
+  const USERS=[
+    {user:'admin',pass:'lionfer2026',nome:'Administrador',perfil:'admin'},
+    {user:'operador',pass:'123456',nome:'Carlos Operador',perfil:'operador'},
+    {user:'financeiro',pass:'123456',nome:'Ana Financeiro',perfil:'financeiro'},
+  ];
+  const go=()=>{
+    const f=USERS.find(x=>x.user===u&&x.pass===p);
+    if(f)onLogin(f); else setErr('Usuário ou senha incorretos.');
+  };
+  return(
+    <div className="min-h-screen flex items-center justify-center" style={{background:'radial-gradient(ellipse at 50% 0%,#0D2035 0%,#0A1017 60%)'}}>
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4" style={{background:'rgba(245,158,11,.1)',border:'1px solid rgba(245,158,11,.3)'}}>
+            <span className="text-3xl">⚙️</span>
+          </div>
+          <h1 className="mono font-black text-2xl tracking-[.2em] text-amber-400">LIONFER</h1>
+          <p className="text-slate-500 text-sm mt-1">Sistema de Gestão · Sucatas Metálicas</p>
+        </div>
+        <div className="card p-6 neon-border">
+          <div className="space-y-4">
+            <Inp label="Usuário" value={u} onChange={setU} ph="admin"/>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Senha</label>
+              <input type="password" value={p} onChange={e=>setP(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()} placeholder="••••••••" className="w-full border rounded-lg px-3 py-2 text-sm"/>
+            </div>
+            {err&&<p className="text-red-400 text-xs bg-red-900/20 border border-red-800/30 px-3 py-2 rounded-lg">{err}</p>}
+            <button onClick={go} className="btn-primary w-full py-2.5 text-sm tracking-wider">ENTRAR</button>
+          </div>
+          <div className="mt-5 p-3 rounded-xl" style={{background:'rgba(255,255,255,.03)',border:'1px solid var(--border)'}}>
+            <p className="text-xs text-slate-500 font-semibold mb-2">Credenciais de demonstração:</p>
+            <div className="space-y-1 mono text-xs text-slate-600">
+              <div>admin / lionfer2026</div>
+              <div>operador / 123456</div>
+              <div>financeiro / 123456</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Dashboard
+const Dashboard=({db,setPage})=>{
+  const mes='2026-03';
+  const cMes=db.compras.filter(p=>p.data.startsWith(mes));
+  const vMes=db.vendas.filter(v=>v.data.startsWith(mes));
+  const compVal=cMes.reduce((s,p)=>s+p.total,0);
+  const vndVal=vMes.reduce((s,v)=>s+v.total,0);
+  const aPagar=db.pagar.filter(p=>p.status==='aberto').reduce((s,p)=>s+p.valor,0);
+  const aRec=db.receber.filter(r=>r.status==='aberto').reduce((s,r)=>s+r.valor,0);
+  const pend=db.vendas.filter(v=>v.status==='rascunho').length;
+  const pesoMes=cMes.reduce((s,p)=>s+p.pesoLiq,0);
+  const chart=[{l:'Out',v:42000},{l:'Nov',v:38500},{l:'Dez',v:54000},{l:'Jan',v:29000},{l:'Fev',v:47000},{l:'Mar',v:vndVal}];
+  const maxV=Math.max(...chart.map(d=>d.v),1);
+  return(
+    <div className="p-6 space-y-5 fade-up">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-black text-slate-100">Dashboard</h2>
+          <p className="text-sm text-slate-500 mt-0.5">Março 2026 — Visão geral da operação</p>
+        </div>
+        <div className="mono text-xs text-slate-600 card px-3 py-1.5">{new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <KPI label="Compras no mês" value={R$(compVal)} sub={`${cMes.length} entradas · ${Num(pesoMes/1000,1)} ton`} color="blue" icon="📦" onClick={()=>setPage('compras')}/>
+        <KPI label="Vendas no mês" value={R$(vndVal)} sub={`${vMes.length} vendas`} color="amber" icon="💰" onClick={()=>setPage('vendas')}/>
+        <KPI label="NF-e emitidas" value={db.nfes.filter(n=>n.status==='autorizada').length} sub={`${pend} aguardando`} color="green" icon="📄" onClick={()=>setPage('nfe')}/>
+        <KPI label="Lucro estimado" value={R$(vndVal-compVal)} sub="receita − custo direto" color={vndVal-compVal>=0?'green':'red'} icon="📈"/>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="md:col-span-2 card p-5">
+          <div className="flex items-center justify-between mb-5">
+            <h3 className="font-bold text-slate-200">Faturamento Mensal</h3>
+            <Badge t="últimos 6 meses" c="blue"/>
+          </div>
+          <div className="flex items-end gap-2 px-2" style={{height:120}}>
+            {chart.map((d,i)=>(
+              <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                <span className="mono text-slate-500" style={{fontSize:9}}>{d.v>0?'R$'+Num(d.v/1000,0)+'k':''}</span>
+                <div className={`w-full rounded-t-md ${i===chart.length-1?'bg-amber-500':'bg-blue-800/70'}`} style={{height:`${Math.max((d.v/maxV)*85,d.v>0?6:0)}%`,transition:'height .4s ease'}}/>
+                <span className="text-slate-600 mono" style={{fontSize:9}}>{d.l}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="card p-5">
+          <h3 className="font-bold text-slate-200 mb-4">Posição Financeira</h3>
+          <div className="space-y-3">
+            <div className="flex justify-between py-2 border-b" style={{borderColor:'var(--border)'}}>
+              <span className="text-sm text-slate-400">📈 A Receber</span>
+              <span className="font-bold text-green-400 mono">{R$(aRec)}</span>
+            </div>
+            <div className="flex justify-between py-2 border-b" style={{borderColor:'var(--border)'}}>
+              <span className="text-sm text-slate-400">📉 A Pagar</span>
+              <span className="font-bold text-red-400 mono">{R$(aPagar)}</span>
+            </div>
+            <div className="flex justify-between items-center pt-1">
+              <span className="text-sm font-bold text-slate-300">Posição Líquida</span>
+              <span className={`font-black mono ${aRec-aPagar>=0?'text-green-400':'text-red-400'}`}>{R$(aRec-aPagar)}</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <div className="text-center py-2 rounded-lg" style={{background:'rgba(59,130,246,.08)',border:'1px solid rgba(59,130,246,.15)'}}>
+              <p className="text-xs text-blue-500 font-semibold">Clientes</p>
+              <p className="text-xl font-black text-blue-300">{db.clientes.filter(c=>c.ativo).length}</p>
+            </div>
+            <div className="text-center py-2 rounded-lg" style={{background:'rgba(245,158,11,.08)',border:'1px solid rgba(245,158,11,.15)'}}>
+              <p className="text-xs text-amber-500 font-semibold">Fornecedores</p>
+              <p className="text-xl font-black text-amber-300">{db.fornecedores.filter(s=>s.ativo).length}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {pend>0&&(
+        <div onClick={()=>setPage('vendas')} className="cursor-pointer rounded-xl p-4 flex items-center gap-3 hover:opacity-80 transition" style={{background:'rgba(245,158,11,.08)',border:'1px solid rgba(245,158,11,.2)'}}>
+          <span className="text-2xl">⚠️</span>
+          <div>
+            <p className="text-sm font-bold text-amber-300">{pend} venda{pend>1?'s':''} aguardando emissão de NF-e</p>
+            <p className="text-xs text-amber-600">Clique para acessar o módulo de Vendas.</p>
+          </div>
+          <span className="ml-auto text-amber-500">→</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="card p-5">
+          <div className="flex justify-between items-center mb-3">
+            <h3 className="font-bold text-slate-200 text-sm">Últimas Entradas</h3>
+            <button onClick={()=>setPage('compras')} className="text-xs text-blue-400 hover:text-blue-300">ver todas →</button>
+          </div>
+          <table className="w-full">
+            <tbody>{[...db.compras].reverse().slice(0,4).map(p=>(
+              <tr key={p.id} className="table-row border-b" style={{borderColor:'var(--border)'}}>
+                <td className="py-2 text-xs text-slate-300 font-medium">{db.fornecedores.find(s=>s.id===p.fornId)?.nome.split(' ').slice(0,2).join(' ')}</td>
+                <td className="py-2 text-right mono text-xs text-slate-500">{Num(p.pesoLiq)} kg</td>
+                <td className="py-2 text-right mono text-xs font-bold text-slate-200">{R$(p.total)}</td>
+                <td className="py-2 text-right pl-2"><Badge t={p.status==='pago'?'Pago':'Pend.'} c={p.status==='pago'?'green':'yellow'}/></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <div className="card p-5">
+          <div className="flex justify-between items-center mb-3">
+            <h3 className="font-bold text-slate-200 text-sm">Últimas Vendas</h3>
+            <button onClick={()=>setPage('vendas')} className="text-xs text-blue-400 hover:text-blue-300">ver todas →</button>
+          </div>
+          <table className="w-full">
+            <tbody>{[...db.vendas].reverse().slice(0,4).map(v=>(
+              <tr key={v.id} className="table-row border-b" style={{borderColor:'var(--border)'}}>
+                <td className="py-2 text-xs text-slate-300 font-medium">{db.clientes.find(c=>c.id===v.clientId)?.razao.split(' ').slice(0,2).join(' ')}</td>
+                <td className="py-2 text-right mono text-xs text-slate-500">{Num(v.qtdKg/1000,1)} ton</td>
+                <td className="py-2 text-right mono text-xs font-bold text-slate-200">{R$(v.total)}</td>
+                <td className="py-2 text-right pl-2"><Badge t={v.status==='nfe_emitida'?'NF-e OK':'Rascunho'} c={v.status==='nfe_emitida'?'green':'yellow'}/></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Clientes
+const Clientes=({db,setDb})=>{
+  const [modal,setModal]=useState(false);
+  const [edit,setEdit]=useState(null);
+  const [q,setQ]=useState('');
+  const [form,setForm]=useState({ativo:true,uf:'SP'});
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const fil=db.clientes.filter(c=>c.razao.toLowerCase().includes(q.toLowerCase())||c.cnpj.includes(q));
+  const novo=()=>{setForm({ativo:true,uf:'SP'});setEdit(null);setModal(true);};
+  const editar=c=>{setForm({...c});setEdit(c.id);setModal(true);};
+  const salvar=()=>{
+    if(!form.razao||!form.cnpj){alert('Razão Social e CNPJ são obrigatórios.');return;}
+    setDb(d=>({...d,clientes:edit?d.clientes.map(c=>c.id===edit?{...c,...form}:c):[...d.clientes,{...form,id:uid()}]}));
+    setModal(false);
+  };
+  const excluir=id=>{if(confirm('Excluir este cliente?'))setDb(d=>({...d,clientes:d.clientes.filter(c=>c.id!==id)}));};
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Clientes</h2><p className="text-sm text-slate-500">Siderúrgicas e compradores cadastrados</p></div>
+        <button onClick={novo} className="btn-primary px-4 py-2 text-sm">+ Novo Cliente</button>
+      </div>
+      <div className="card overflow-hidden">
+        <div className="p-4" style={{borderBottom:'1px solid var(--border)'}}>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 Buscar por nome ou CNPJ..." className="border rounded-lg px-3 py-2 text-sm w-64"/>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-4 py-3 text-left">Razão Social</th><th className="px-4 py-3 text-left">CNPJ</th><th className="px-4 py-3 text-left">Cidade/UF</th><th className="px-4 py-3 text-left">E-mail</th><th className="px-4 py-3 text-center">Status</th><th className="px-4 py-3 text-right">Ações</th>
+            </tr></thead>
+            <tbody>{fil.length===0?<tr><td colSpan={6} className="px-4 py-8 text-center text-slate-600">Nenhum cliente encontrado.</td></tr>:
+              fil.map(c=>(
+              <tr key={c.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-4 py-3 font-semibold text-slate-200">{c.razao}</td>
+                <td className="px-4 py-3 mono text-xs text-slate-500">{c.cnpj}</td>
+                <td className="px-4 py-3 text-slate-400">{c.cidade}/{c.uf}</td>
+                <td className="px-4 py-3 text-slate-500 text-xs">{c.email||'-'}</td>
+                <td className="px-4 py-3 text-center"><Badge t={c.ativo?'Ativo':'Inativo'} c={c.ativo?'green':'gray'}/></td>
+                <td className="px-4 py-3 text-right space-x-3">
+                  <button onClick={()=>editar(c)} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">Editar</button>
+                  <button onClick={()=>excluir(c.id)} className="text-xs text-red-500 hover:text-red-300 font-semibold">Excluir</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+      <Modal open={modal} title={edit?'Editar Cliente':'Novo Cliente'} onClose={()=>setModal(false)} wide>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2"><Inp label="Razão Social" value={form.razao} onChange={F('razao')} req ph="Ex: Gerdau Açominas S.A."/></div>
+          <Inp label="CNPJ" value={form.cnpj} onChange={F('cnpj')} req ph="00.000.000/0001-00"/>
+          <Inp label="Inscrição Estadual" value={form.ie} onChange={F('ie')} ph="000.000.000.000"/>
+          <div className="col-span-2"><Inp label="Endereço" value={form.end} onChange={F('end')} ph="Rua, número, bairro"/></div>
+          <Inp label="Cidade" value={form.cidade} onChange={F('cidade')} req/>
+          <Sel label="UF" value={form.uf} onChange={F('uf')} options={UFS.map(u=>({v:u,l:u}))}/>
+          <Inp label="Telefone" value={form.tel} onChange={F('tel')} ph="(11) 99999-9999"/>
+          <Inp label="E-mail" type="email" value={form.email} onChange={F('email')} ph="contato@empresa.com.br"/>
+          <div className="col-span-2 flex items-center gap-2">
+            <input type="checkbox" id="atv" checked={!!form.ativo} onChange={e=>setForm(f=>({...f,ativo:e.target.checked}))} className="w-4 h-4 accent-amber-500"/>
+            <label htmlFor="atv" className="text-sm text-slate-400">Ativo</label>
+          </div>
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={salvar}/>
+      </Modal>
+    </div>
+  );
+};
+
+// Fornecedores
+const Fornecedores=({db,setDb})=>{
+  const [modal,setModal]=useState(false);
+  const [edit,setEdit]=useState(null);
+  const [q,setQ]=useState('');
+  const [form,setForm]=useState({tipo:'PF',ativo:true,uf:'SP'});
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const fil=db.fornecedores.filter(s=>s.nome.toLowerCase().includes(q.toLowerCase())||s.doc.includes(q));
+  const novo=()=>{setForm({tipo:'PF',ativo:true,uf:'SP'});setEdit(null);setModal(true);};
+  const editar=s=>{setForm({...s});setEdit(s.id);setModal(true);};
+  const salvar=()=>{
+    if(!form.nome||!form.doc){alert('Nome e CPF/CNPJ são obrigatórios.');return;}
+    setDb(d=>({...d,fornecedores:edit?d.fornecedores.map(s=>s.id===edit?{...s,...form}:s):[...d.fornecedores,{...form,id:uid()}]}));
+    setModal(false);
+  };
+  const excluir=id=>{if(confirm('Excluir fornecedor?'))setDb(d=>({...d,fornecedores:d.fornecedores.filter(s=>s.id!==id)}));};
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Fornecedores</h2><p className="text-sm text-slate-500">Catadores (PF) e empresas de sucata (PJ)</p></div>
+        <button onClick={novo} className="btn-primary px-4 py-2 text-sm">+ Novo Fornecedor</button>
+      </div>
+      <div className="card overflow-hidden">
+        <div className="p-4" style={{borderBottom:'1px solid var(--border)'}}>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 Buscar..." className="border rounded-lg px-3 py-2 text-sm w-64"/>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-4 py-3 text-left">Nome</th><th className="px-4 py-3 text-left">Tipo</th><th className="px-4 py-3 text-left">CPF/CNPJ</th><th className="px-4 py-3 text-left">Cidade/UF</th><th className="px-4 py-3 text-left">PIX</th><th className="px-4 py-3 text-right">Ações</th>
+            </tr></thead>
+            <tbody>{fil.map(s=>(
+              <tr key={s.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-4 py-3 font-semibold text-slate-200">{s.nome}</td>
+                <td className="px-4 py-3"><Badge t={s.tipo} c={s.tipo==='PJ'?'blue':'purple'}/></td>
+                <td className="px-4 py-3 mono text-xs text-slate-500">{s.doc}</td>
+                <td className="px-4 py-3 text-slate-400">{s.cidade}/{s.uf}</td>
+                <td className="px-4 py-3 mono text-xs text-slate-600">{s.pix||'-'}</td>
+                <td className="px-4 py-3 text-right space-x-3">
+                  <button onClick={()=>editar(s)} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">Editar</button>
+                  <button onClick={()=>excluir(s.id)} className="text-xs text-red-500 hover:text-red-300 font-semibold">Excluir</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+      <Modal open={modal} title={edit?'Editar Fornecedor':'Novo Fornecedor'} onClose={()=>setModal(false)} wide>
+        <div className="grid grid-cols-2 gap-4">
+          <Sel label="Tipo" value={form.tipo} onChange={F('tipo')} options={[{v:'PF',l:'Pessoa Física — Catador'},{v:'PJ',l:'Pessoa Jurídica — Empresa'}]}/>
+          <div/>
+          <div className="col-span-2"><Inp label={form.tipo==='PJ'?'Razão Social':'Nome Completo'} value={form.nome} onChange={F('nome')} req/></div>
+          <Inp label={form.tipo==='PJ'?'CNPJ':'CPF'} value={form.doc} onChange={F('doc')} req ph={form.tipo==='PJ'?'00.000.000/0001-00':'000.000.000-00'}/>
+          <Inp label={form.tipo==='PJ'?'Insc. Estadual':'RG'} value={form.rg_ie} onChange={F('rg_ie')}/>
+          <Inp label="Cidade" value={form.cidade} onChange={F('cidade')}/>
+          <Sel label="UF" value={form.uf} onChange={F('uf')} options={UFS.map(u=>({v:u,l:u}))}/>
+          <Inp label="Telefone" value={form.tel} onChange={F('tel')} ph="(11) 99999-9999"/>
+          <Inp label="Chave PIX" value={form.pix} onChange={F('pix')} ph="CPF, CNPJ, e-mail..."/>
+          {form.tipo==='PF'&&<div className="col-span-2 rounded-xl p-3 text-xs text-yellow-300" style={{background:'rgba(245,158,11,.08)',border:'1px solid rgba(245,158,11,.2)'}}>⚠️ <strong>Pessoa Física:</strong> A Lionfer deverá emitir NF de Entrada (CFOP 1.101). Compras de PF não geram crédito de PIS/COFINS.</div>}
+          <div className="col-span-2 flex items-center gap-2">
+            <input type="checkbox" checked={!!form.ativo} onChange={e=>setForm(f=>({...f,ativo:e.target.checked}))} className="w-4 h-4 accent-amber-500"/>
+            <span className="text-sm text-slate-400">Ativo</span>
+          </div>
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={salvar}/>
+      </Modal>
+    </div>
+  );
+};
+
+// Produtos
+const Produtos=({db,setDb})=>{
+  const [modal,setModal]=useState(false);
+  const [edit,setEdit]=useState(null);
+  const [form,setForm]=useState({un:'TON',ncm:'7204.49.00'});
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const novo=()=>{setForm({un:'TON',ncm:'7204.49.00'});setEdit(null);setModal(true);};
+  const editar=p=>{setForm({...p});setEdit(p.id);setModal(true);};
+  const salvar=()=>{
+    if(!form.nome||!form.ncm)return alert('Nome e NCM obrigatórios.');
+    setDb(d=>({...d,produtos:edit?d.produtos.map(p=>p.id===edit?{...p,...form}:p):[...d.produtos,{...form,id:uid()}]}));
+    setModal(false);
+  };
+  const excluir=id=>{if(confirm('Excluir produto?'))setDb(d=>({...d,produtos:d.produtos.filter(p=>p.id!==id)}));};
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Produtos</h2><p className="text-sm text-slate-500">Tipos de sucata — NCM 7204</p></div>
+        <button onClick={novo} className="btn-primary px-4 py-2 text-sm">+ Novo Produto</button>
+      </div>
+      <div className="card overflow-hidden">
+        <table className="w-full text-sm">
+          <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+            <th className="px-4 py-3 text-left">Produto</th><th className="px-4 py-3 text-left">NCM</th><th className="px-4 py-3 text-center">Un.</th><th className="px-4 py-3 text-right">Preço Ref. R$/ton</th><th className="px-4 py-3 text-right">Ações</th>
+          </tr></thead>
+          <tbody>{db.produtos.map(p=>(
+            <tr key={p.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+              <td className="px-4 py-3 font-semibold text-slate-200">{p.nome}</td>
+              <td className="px-4 py-3 mono text-xs text-slate-500">{p.ncm}</td>
+              <td className="px-4 py-3 text-center"><Badge t={p.un} c="blue"/></td>
+              <td className="px-4 py-3 text-right mono font-bold text-amber-300">{R$(p.precoRef)}</td>
+              <td className="px-4 py-3 text-right space-x-3">
+                <button onClick={()=>editar(p)} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">Editar</button>
+                <button onClick={()=>excluir(p.id)} className="text-xs text-red-500 hover:text-red-300 font-semibold">Excluir</button>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <Modal open={modal} title={edit?'Editar Produto':'Novo Produto'} onClose={()=>setModal(false)} wide>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2"><Inp label="Nome do Produto" value={form.nome} onChange={F('nome')} req ph="Ex: Sucata de Ferro (Misto)"/></div>
+          <Inp label="Código NCM" value={form.ncm} onChange={F('ncm')} req ph="7204.49.00"/>
+          <Sel label="Unidade" value={form.un} onChange={F('un')} options={[{v:'TON',l:'Tonelada'},{v:'KG',l:'Quilograma'}]}/>
+          <div className="col-span-2"><Inp label="Preço de Referência (R$/ton)" type="number" value={form.precoRef} onChange={F('precoRef')}/></div>
+          <div className="col-span-2"><TA label="Descrição NF-e" value={form.descNfe} onChange={F('descNfe')}/></div>
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={salvar}/>
+      </Modal>
+    </div>
+  );
+};
+
+// Compras
+const Compras=({db,setDb})=>{
+  const [modal,setModal]=useState(false);
+  const [form,setForm]=useState({data:hoje(),pag:'PIX'});
+  const [q,setQ]=useState('');
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const liq=Math.max(0,(+form.pesoBruto||0)-(+form.tara||0));
+  const total=(liq/1000)*(+form.precoTon||0);
+  const novo=()=>{setForm({data:hoje(),pag:'PIX'});setModal(true);};
+  const salvar=()=>{
+    if(!form.fornId||!form.prodId||!form.pesoBruto||!form.precoTon)return alert('Preencha os campos obrigatórios.');
+    const nova={...form,id:uid(),pesoLiq:liq,total};
+    const forn=db.fornecedores.find(s=>s.id===form.fornId);
+    const pag={id:uid(),desc:`Compra sucata - ${forn?.nome}`,valor:total,venc:form.data,status:'aberto',pago_em:null,tipo:'compra'};
+    setDb(d=>({...d,compras:[...d.compras,nova],pagar:[...d.pagar,pag]}));
+    setModal(false);
+  };
+  const fil=db.compras.filter(p=>{
+    if(!q)return true;
+    const fn=db.fornecedores.find(s=>s.id===p.fornId)?.nome?.toLowerCase()||'';
+    return fn.includes(q.toLowerCase())||p.placa?.toLowerCase().includes(q.toLowerCase());
+  });
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Compras — Entrada de Sucata</h2><p className="text-sm text-slate-500">Pesagem, registro e conta a pagar automática</p></div>
+        <button onClick={novo} className="btn-primary px-4 py-2 text-sm">⚖️ Registrar Entrada</button>
+      </div>
+      <div className="grid grid-cols-3 gap-3 mb-5">
+        <KPI label="Entradas" value={db.compras.length} color="blue" icon="📦"/>
+        <KPI label="Peso total" value={`${Num(db.compras.reduce((s,p)=>s+p.pesoLiq,0)/1000,1)} ton`} color="amber" icon="⚖️"/>
+        <KPI label="Custo total" value={R$(db.compras.reduce((s,p)=>s+p.total,0))} color="green" icon="💵"/>
+      </div>
+      <div className="card overflow-hidden">
+        <div className="p-4" style={{borderBottom:'1px solid var(--border)'}}>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 Fornecedor ou placa..." className="border rounded-lg px-3 py-2 text-sm w-64"/>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-3 py-3 text-left">Data</th><th className="px-3 py-3 text-left">Fornecedor</th><th className="px-3 py-3 text-left">Produto</th><th className="px-3 py-3 text-right">Bruto</th><th className="px-3 py-3 text-right">Tara</th><th className="px-3 py-3 text-right">Líq.</th><th className="px-3 py-3 text-right">R$/ton</th><th className="px-3 py-3 text-right">Total</th><th className="px-3 py-3 text-center">Pag.</th><th className="px-3 py-3 text-center">Status</th>
+            </tr></thead>
+            <tbody>{[...fil].reverse().map(p=>(
+              <tr key={p.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-3 py-2.5 text-xs text-slate-500">{Dt(p.data)}</td>
+                <td className="px-3 py-2.5 text-xs font-semibold text-slate-200">{db.fornecedores.find(s=>s.id===p.fornId)?.nome.split(' ').slice(0,2).join(' ')}</td>
+                <td className="px-3 py-2.5 text-xs text-slate-400">{db.produtos.find(pr=>pr.id===p.prodId)?.nome.split(' ').slice(0,3).join(' ')}</td>
+                <td className="px-3 py-2.5 text-right mono text-xs text-slate-500">{Num(p.pesoBruto)}</td>
+                <td className="px-3 py-2.5 text-right mono text-xs text-slate-500">{Num(p.tara)}</td>
+                <td className="px-3 py-2.5 text-right mono text-xs font-bold text-slate-200">{Num(p.pesoLiq)}</td>
+                <td className="px-3 py-2.5 text-right mono text-xs text-slate-400">{R$(p.precoTon)}</td>
+                <td className="px-3 py-2.5 text-right mono font-bold text-amber-300">{R$(p.total)}</td>
+                <td className="px-3 py-2.5 text-center"><Badge t={p.pag} c="blue"/></td>
+                <td className="px-3 py-2.5 text-center"><Badge t={p.status==='pago'?'Pago':'Pend.'} c={p.status==='pago'?'green':'yellow'}/></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+      <Modal open={modal} title="Registrar Entrada de Sucata" onClose={()=>setModal(false)} wide>
+        <div className="grid grid-cols-2 gap-4">
+          <Sel label="Fornecedor" value={form.fornId} onChange={F('fornId')} req options={db.fornecedores.filter(s=>s.ativo).map(s=>({v:s.id,l:`${s.tipo==='PF'?'👤':'🏢'} ${s.nome}`}))}/>
+          <Sel label="Produto" value={form.prodId} onChange={F('prodId')} req options={db.produtos.map(p=>({v:p.id,l:p.nome}))}/>
+          <Inp label="Data" type="date" value={form.data} onChange={F('data')} req/>
+          <Inp label="Placa do Veículo" value={form.placa} onChange={F('placa')} ph="ABC-1234"/>
+          <Divider label="⚖️ Pesagem"/>
+          <div className="col-span-2 grid grid-cols-3 gap-3">
+            <Inp label="Peso Bruto (kg)" type="number" value={form.pesoBruto} onChange={F('pesoBruto')} req ph="24500"/>
+            <Inp label="Tara — Veículo vazio (kg)" type="number" value={form.tara} onChange={F('tara')} req ph="6200"/>
+            <div>
+              <label className="block text-xs font-semibold text-amber-500 mb-1.5 uppercase tracking-wider">Peso Líquido (kg)</label>
+              <div className="border rounded-lg px-3 py-2 text-sm mono font-black text-amber-300" style={{borderColor:'rgba(245,158,11,.4)',background:'rgba(245,158,11,.06)'}}>{Num(liq)} kg</div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Preço R$/tonelada <span className="text-amber-500">*</span></label>
+            <input type="number" step="0.01" value={form.precoTon??''} onChange={e=>setForm(f=>({...f,precoTon:+e.target.value}))} placeholder="430.00" className="w-full border rounded-lg px-3 py-2 text-sm"/>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-green-500 mb-1.5 uppercase tracking-wider">Valor Total</label>
+            <div className="border rounded-lg px-3 py-2 text-sm mono font-black text-green-300" style={{borderColor:'rgba(34,197,94,.3)',background:'rgba(34,197,94,.06)'}}>{R$(total)}</div>
+          </div>
+          <Sel label="Forma de Pagamento" value={form.pag} onChange={F('pag')} options={[{v:'PIX',l:'PIX'},{v:'TED',l:'TED/DOC'},{v:'Dinheiro',l:'Dinheiro'},{v:'Cheque',l:'Cheque'}]}/>
+          <Inp label="NF de Entrada (se PJ)" value={form.nfEntrada} onChange={F('nfEntrada')} ph="Opcional"/>
+          <div className="col-span-2"><TA label="Observações" value={form.obs} onChange={F('obs')}/></div>
+          {db.fornecedores.find(s=>s.id===form.fornId)?.tipo==='PF'&&(
+            <div className="col-span-2 rounded-xl p-3 text-xs text-yellow-300" style={{background:'rgba(245,158,11,.06)',border:'1px solid rgba(245,158,11,.2)'}}>
+              ⚠️ <strong>Pessoa Física:</strong> Emitir NF Entrada CFOP 1.101. NÃO gera crédito PIS/COFINS.
+            </div>
+          )}
+          {db.fornecedores.find(s=>s.id===form.fornId)?.tipo==='PJ'&&total>0&&(
+            <div className="col-span-2 rounded-xl p-3 text-xs text-green-300" style={{background:'rgba(34,197,94,.05)',border:'1px solid rgba(34,197,94,.2)'}}>
+              ✅ <strong>PJ:</strong> Crédito PIS+COFINS = {R$(total*0.0925)} ({R$(total*0.0165)} + {R$(total*0.076)}). A conta a pagar será criada automaticamente.
+            </div>
+          )}
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={salvar} saveLabel="✅ Registrar Entrada"/>
+      </Modal>
+    </div>
+  );
+};
+
+// Vendas
+const Vendas=({db,setDb})=>{
+  const [modal,setModal]=useState(false);
+  const [form,setForm]=useState({data:hoje(),cst:'51'});
+  const [emit,setEmit]=useState(null);
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const cliUF=db.clientes.find(c=>c.id===form.clientId)?.uf;
+  const cfop=cliUF&&cliUF!=='SP'?'6101':'5101';
+  const ton=(+form.qtdKg||0)/1000;
+  const total=ton*(+form.precoTon||0);
+  const pis=total*0.0165; const cofins=total*0.076;
+  const salvar=()=>{
+    if(!form.clientId||!form.prodId||!form.qtdKg||!form.precoTon)return alert('Preencha todos os campos.');
+    const nova={...form,id:uid(),total,pis,cofins,cfop,status:'rascunho',nfeId:null};
+    const cli=db.clientes.find(c=>c.id===form.clientId);
+    const rec={id:uid(),desc:`Venda - ${cli?.razao}`,valor:total,venc:form.venc||form.data,status:'aberto',recebido_em:null,tipo:'venda'};
+    setDb(d=>({...d,vendas:[...d.vendas,nova],receber:[...d.receber,rec]}));
+    setModal(false);
+  };
+  const emitirNFe=async v=>{
+    if(!confirm(`Emitir NF-e para ${db.clientes.find(c=>c.id===v.clientId)?.razao} — ${R$(v.total)}?`))return;
+    setEmit(v.id);
+    await new Promise(r=>setTimeout(r,2500));
+    const num=String(db.nfes.length+1).padStart(6,'0');
+    const nfe={id:uid(),vendaId:v.id,numero:num,serie:'1',chave:key44(),protocolo:proto(),status:'autorizada',emissao:hoje(),valor:v.total};
+    setDb(d=>({...d,nfes:[...d.nfes,nfe],vendas:d.vendas.map(s=>s.id===v.id?{...s,status:'nfe_emitida',nfeId:nfe.id}:s)}));
+    setEmit(null);
+    alert(`✅ NF-e AUTORIZADA!\nNúmero: ${num} | Série: 1\nProtocolo: ${nfe.protocolo}\n\nEm produção: XML + DANFE disponíveis.`);
+  };
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Vendas</h2><p className="text-sm text-slate-500">Impostos automáticos · CFOP automático · NF-e integrada</p></div>
+        <button onClick={()=>{setForm({data:hoje(),cst:'51'});setModal(true);}} className="btn-primary px-4 py-2 text-sm">+ Nova Venda</button>
+      </div>
+      <div className="card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-4 py-3 text-left">Data</th><th className="px-4 py-3 text-left">Cliente</th><th className="px-4 py-3 text-right">Ton.</th><th className="px-4 py-3 text-right">R$/ton</th><th className="px-4 py-3 text-right">Total</th><th className="px-4 py-3 text-center">CFOP</th><th className="px-4 py-3 text-right">PIS</th><th className="px-4 py-3 text-right">COFINS</th><th className="px-4 py-3 text-center">NF-e</th><th className="px-4 py-3 text-right">Ação</th>
+            </tr></thead>
+            <tbody>{[...db.vendas].reverse().map(v=>(
+              <tr key={v.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-4 py-2.5 text-xs text-slate-500">{Dt(v.data)}</td>
+                <td className="px-4 py-2.5 text-xs font-semibold text-slate-200">{db.clientes.find(c=>c.id===v.clientId)?.razao.split(' ').slice(0,2).join(' ')}</td>
+                <td className="px-4 py-2.5 text-right mono text-xs text-slate-400">{Num(v.qtdKg/1000,3)}</td>
+                <td className="px-4 py-2.5 text-right mono text-xs text-slate-400">{R$(v.precoTon)}</td>
+                <td className="px-4 py-2.5 text-right mono font-bold text-amber-300">{R$(v.total)}</td>
+                <td className="px-4 py-2.5 text-center mono text-xs font-bold text-blue-400">{v.cfop}</td>
+                <td className="px-4 py-2.5 text-right mono text-xs text-slate-500">{R$(v.pis)}</td>
+                <td className="px-4 py-2.5 text-right mono text-xs text-slate-500">{R$(v.cofins)}</td>
+                <td className="px-4 py-2.5 text-center"><Badge t={v.status==='nfe_emitida'?'Autorizada':'Rascunho'} c={v.status==='nfe_emitida'?'green':'yellow'}/></td>
+                <td className="px-4 py-2.5 text-right">
+                  {v.status!=='nfe_emitida'&&(
+                    <button onClick={()=>emitirNFe(v)} disabled={!!emit} className="btn-success text-xs px-3 py-1.5 flex items-center gap-1 ml-auto">
+                      {emit===v.id?<><span className="spin" style={{width:10,height:10,border:'2px solid rgba(0,0,0,.3)',borderTopColor:'#86efac',borderRadius:'50%',display:'inline-block'}}/> Enviando...</>:'📄 Emitir NF-e'}
+                    </button>
+                  )}
+                  {v.status==='nfe_emitida'&&<span className="text-xs text-green-400 font-semibold">✅ OK</span>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+      <Modal open={modal} title="Nova Venda" onClose={()=>setModal(false)} wide>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2"><Sel label="Cliente" value={form.clientId} onChange={v=>setForm(f=>({...f,clientId:v}))} req options={db.clientes.filter(c=>c.ativo).map(c=>({v:c.id,l:c.razao}))}/></div>
+          <Sel label="Produto" value={form.prodId} onChange={F('prodId')} req options={db.produtos.map(p=>({v:p.id,l:p.nome}))}/>
+          <Inp label="Data" type="date" value={form.data} onChange={F('data')} req/>
+          <Inp label="Quantidade (kg)" type="number" value={form.qtdKg} onChange={F('qtdKg')} req ph="18300"/>
+          <Inp label="Preço R$/tonelada" type="number" step="0.01" value={form.precoTon} onChange={F('precoTon')} req ph="540.00"/>
+          <Inp label="Vencimento do pagamento" type="date" value={form.venc} onChange={F('venc')}/>
+          <Sel label="Condição" value={form.cond} onChange={F('cond')} options={[{v:'avista',l:'À Vista'},{v:'30d',l:'30 dias'},{v:'45d',l:'45 dias'},{v:'60d',l:'60 dias'}]}/>
+          {total>0&&(
+            <div className="col-span-2 rounded-xl p-4" style={{background:'rgba(34,197,94,.04)',border:'1px solid rgba(34,197,94,.2)'}}>
+              <p className="text-xs font-bold text-green-400 mb-3">🧾 Dados Fiscais Automáticos</p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {[
+                  ['Valor Total',R$(total),'text-green-300'],
+                  ['CFOP',`${cfop} (${cfop==='6101'?'Interestadual':'Intraestadual'})`,'text-blue-300'],
+                  ['CST ICMS','51 — Diferido','text-slate-300'],
+                  ['PIS (1,65%)',R$(pis),'text-slate-300'],
+                  ['COFINS (7,60%)',R$(cofins),'text-slate-300'],
+                  ['Total PIS+COFINS',R$(pis+cofins),'text-red-400'],
+                ].map(([l,v,c],i)=>(
+                  <div key={i} className="flex justify-between" style={{borderBottom:'1px solid rgba(255,255,255,.05)',paddingBottom:'4px'}}>
+                    <span className="text-slate-500">{l}</span><span className={`mono font-bold ${c}`}>{v}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={salvar}/>
+      </Modal>
+    </div>
+  );
+};
+
+// NF-e
+const NFe=({db})=>{
+  const [det,setDet]=useState(null);
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">NF-e — Notas Fiscais Eletrônicas</h2><p className="text-sm text-slate-500">SEFAZ · Autorizações e XMLs</p></div>
+      </div>
+      <div className="rounded-xl p-4 mb-5" style={{background:'rgba(245,158,11,.05)',border:'1px solid rgba(245,158,11,.2)'}}>
+        <p className="text-xs font-bold text-amber-400">🔗 Modo Piloto — Integração SEFAZ Simulada</p>
+        <p className="text-xs text-amber-700/80 mt-1">Em produção: conectar via <strong>Focus NFe</strong> (focusnfe.com.br) — a API recebe os dados da venda, assina com certificado A1, transmite à SEFAZ e retorna a chave + protocolo + DANFE.</p>
+      </div>
+      <div className="grid grid-cols-3 gap-3 mb-5">
+        <KPI label="Total NF-e" value={db.nfes.length} color="blue" icon="📄"/>
+        <KPI label="Autorizadas" value={db.nfes.filter(n=>n.status==='autorizada').length} color="green" icon="✅"/>
+        <KPI label="Valor total" value={R$(db.nfes.reduce((s,n)=>s+n.valor,0))} color="amber" icon="💰"/>
+      </div>
+      <div className="card overflow-hidden">
+        <table className="w-full text-sm">
+          <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+            <th className="px-4 py-3 text-left">Nº/Série</th><th className="px-4 py-3 text-left">Emissão</th><th className="px-4 py-3 text-left">Cliente</th><th className="px-4 py-3 text-right">Valor</th><th className="px-4 py-3 text-center">Status</th><th className="px-4 py-3 text-left">Protocolo</th><th className="px-4 py-3 text-right">Ações</th>
+          </tr></thead>
+          <tbody>{db.nfes.length===0?<tr><td colSpan={7} className="px-4 py-8 text-center text-slate-600">Nenhuma NF-e emitida. Acesse Vendas para emitir.</td></tr>:
+            [...db.nfes].reverse().map(n=>{
+              const v=db.vendas.find(s=>s.id===n.vendaId);
+              const c=db.clientes.find(cl=>cl.id===v?.clientId);
+              return(
+                <tr key={n.id} className="table-row" style={{borderBottom:'1px solid var(--border)'}}>
+                  <td className="px-4 py-3 mono font-black text-amber-300">{n.numero}/{n.serie}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500">{Dt(n.emissao)}</td>
+                  <td className="px-4 py-3 font-semibold text-slate-200">{c?.razao?.split(' ').slice(0,3).join(' ')}</td>
+                  <td className="px-4 py-3 text-right mono font-bold text-slate-200">{R$(n.valor)}</td>
+                  <td className="px-4 py-3 text-center"><Badge t="Autorizada" c="green"/></td>
+                  <td className="px-4 py-3 mono text-xs text-slate-600">{n.protocolo}</td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={()=>setDet(n)} className="text-xs text-blue-400 hover:text-blue-300 font-semibold">Detalhes</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Modal open={!!det} title={`NF-e ${det?.numero} — Detalhes`} onClose={()=>setDet(null)} wide>
+        {det&&<div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            {[['Número/Série',`${det.numero} / ${det.serie}`],['Emissão',Dt(det.emissao)],['Valor',R$(det.valor)],['Status','Autorizada']].map(([l,v],i)=>(
+              <div key={i} className="rounded-lg p-3" style={{background:'rgba(255,255,255,.03)',border:'1px solid var(--border)'}}>
+                <p className="text-xs text-slate-500 mb-0.5">{l}</p>
+                <p className="font-semibold text-slate-200 mono text-sm">{v}</p>
+              </div>
+            ))}
+            <div className="col-span-2 rounded-lg p-3" style={{background:'rgba(255,255,255,.03)',border:'1px solid var(--border)'}}>
+              <p className="text-xs text-slate-500 mb-1">Chave de Acesso (44 dígitos)</p>
+              <p className="mono text-xs text-slate-400 break-all">{det.chave}</p>
+            </div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {[['🖨️ DANFE','Abre o DANFE em PDF para impressão.'],['📥 XML','Baixa o XML autorizado.'],['📧 E-mail','Envia o DANFE ao cliente.'],['🔄 Consultar','Verifica status na SEFAZ.']].map(([l,msg],i)=>(
+              <button key={i} onClick={()=>alert(`Em produção: ${msg}`)} className="btn-secondary px-3 py-2 text-xs">{l}</button>
+            ))}
+          </div>
+        </div>}
+      </Modal>
+    </div>
+  );
+};
+
+// Financeiro
+const Financeiro=({db,setDb})=>{
+  const [tab,setTab]=useState('pagar');
+  const [modal,setModal]=useState(false);
+  const [form,setForm]=useState({tipo:'despesa',venc:hoje()});
+  const F=k=>v=>setForm(f=>({...f,[k]:v}));
+  const baixarPag=id=>setDb(d=>({...d,pagar:d.pagar.map(p=>p.id===id?{...p,status:'pago',pago_em:hoje()}:p)}));
+  const baixarRec=id=>setDb(d=>({...d,receber:d.receber.map(r=>r.id===id?{...r,status:'recebido',recebido_em:hoje()}:r)}));
+  const addDesp=()=>{
+    if(!form.desc||!form.valor)return alert('Preencha descrição e valor.');
+    setDb(d=>({...d,pagar:[...d.pagar,{id:uid(),...form,valor:+form.valor,status:'aberto',pago_em:null}]}));
+    setModal(false);setForm({tipo:'despesa',venc:hoje()});
+  };
+  const tPagar=db.pagar.filter(p=>p.status==='aberto').reduce((s,p)=>s+p.valor,0);
+  const tRec=db.receber.filter(r=>r.status==='aberto').reduce((s,r)=>s+r.valor,0);
+  return(
+    <div className="p-6 fade-up">
+      <div className="flex items-center justify-between mb-5">
+        <div><h2 className="text-xl font-black text-slate-100">Financeiro</h2><p className="text-sm text-slate-500">A pagar, a receber e baixas manuais</p></div>
+        <button onClick={()=>{setForm({tipo:'despesa',venc:hoje()});setModal(true);}} className="btn-primary px-4 py-2 text-sm">+ Lançar Despesa</button>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <KPI label="A Receber" value={R$(tRec)} color="green" icon="📈"/>
+        <KPI label="A Pagar" value={R$(tPagar)} color="red" icon="📉"/>
+        <KPI label="Já Recebido" value={R$(db.receber.filter(r=>r.status==='recebido').reduce((s,r)=>s+r.valor,0))} color="blue" icon="✅"/>
+        <KPI label="Já Pago" value={R$(db.pagar.filter(p=>p.status==='pago').reduce((s,p)=>s+p.valor,0))} color="amber" icon="💸"/>
+      </div>
+      <div className="flex gap-2 mb-4">
+        {[['pagar','A Pagar','red'],['receber','A Receber','green'],['todos','Histórico','gray']].map(([id,l,c])=>(
+          <button key={id} onClick={()=>setTab(id)} className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${tab===id?(c==='red'?'bg-red-600/20 text-red-300 border border-red-600/30':c==='green'?'bg-green-600/20 text-green-300 border border-green-600/30':'bg-slate-700/40 text-slate-300 border border-slate-600/30'):'btn-secondary'}`}>{l}</button>
+        ))}
+      </div>
+      {(tab==='pagar'||tab==='todos')&&(
+        <div className="card overflow-hidden mb-4">
+          <div className="px-5 py-3 flex justify-between items-center" style={{borderBottom:'1px solid var(--border)',background:'rgba(239,68,68,.05)'}}>
+            <h3 className="font-bold text-red-400 text-sm">Contas a Pagar</h3>
+            <span className="text-xs text-red-600">{db.pagar.filter(p=>p.status==='aberto').length} em aberto · {R$(tPagar)}</span>
+          </div>
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-4 py-2 text-left">Descrição</th><th className="px-4 py-2 text-center">Tipo</th><th className="px-4 py-2 text-right">Valor</th><th className="px-4 py-2 text-left">Vencimento</th><th className="px-4 py-2 text-center">Status</th><th className="px-4 py-2 text-right">Ação</th>
+            </tr></thead>
+            <tbody>{db.pagar.filter(p=>tab==='todos'||p.status==='aberto').map(p=>(
+              <tr key={p.id} className={`table-row ${p.status==='pago'?'opacity-40':''}`} style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-4 py-2 text-xs text-slate-300">{p.desc}</td>
+                <td className="px-4 py-2 text-center"><Badge t={p.tipo==='compra'?'Compra':'Despesa'} c={p.tipo==='compra'?'blue':'orange'}/></td>
+                <td className="px-4 py-2 text-right mono font-bold text-red-400">{R$(p.valor)}</td>
+                <td className="px-4 py-2 text-xs text-slate-500">{Dt(p.venc)}</td>
+                <td className="px-4 py-2 text-center">{p.status==='pago'?<Badge t={`Pago ${Dt(p.pago_em)}`} c="green"/>:<Badge t="Em aberto" c="red"/>}</td>
+                <td className="px-4 py-2 text-right">{p.status==='aberto'&&<button onClick={()=>baixarPag(p.id)} className="btn-success text-xs px-3 py-1">✔ Baixar</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {(tab==='receber'||tab==='todos')&&(
+        <div className="card overflow-hidden">
+          <div className="px-5 py-3 flex justify-between items-center" style={{borderBottom:'1px solid var(--border)',background:'rgba(34,197,94,.04)'}}>
+            <h3 className="font-bold text-green-400 text-sm">Contas a Receber</h3>
+            <span className="text-xs text-green-600">{db.receber.filter(r=>r.status==='aberto').length} em aberto · {R$(tRec)}</span>
+          </div>
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-slate-600 uppercase tracking-wider" style={{borderBottom:'1px solid var(--border)'}}>
+              <th className="px-4 py-2 text-left">Descrição</th><th className="px-4 py-2 text-right">Valor</th><th className="px-4 py-2 text-left">Vencimento</th><th className="px-4 py-2 text-center">Status</th><th className="px-4 py-2 text-right">Ação</th>
+            </tr></thead>
+            <tbody>{db.receber.filter(r=>tab==='todos'||r.status==='aberto').map(r=>(
+              <tr key={r.id} className={`table-row ${r.status==='recebido'?'opacity-40':''}`} style={{borderBottom:'1px solid var(--border)'}}>
+                <td className="px-4 py-2 text-xs text-slate-300">{r.desc}</td>
+                <td className="px-4 py-2 text-right mono font-bold text-green-400">{R$(r.valor)}</td>
+                <td className="px-4 py-2 text-xs text-slate-500">{Dt(r.venc)}</td>
+                <td className="px-4 py-2 text-center">{r.status==='recebido'?<Badge t={`Recebido ${Dt(r.recebido_em)}`} c="green"/>:<Badge t="Em aberto" c="yellow"/>}</td>
+                <td className="px-4 py-2 text-right">{r.status==='aberto'&&<button onClick={()=>baixarRec(r.id)} className="btn-success text-xs px-3 py-1">✔ Recebido</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <Modal open={modal} title="Lançar Despesa" onClose={()=>setModal(false)}>
+        <div className="space-y-4">
+          <Inp label="Descrição" value={form.desc} onChange={F('desc')} req ph="Ex: Aluguel galpão Abril/2026"/>
+          <Inp label="Valor (R$)" type="number" step="0.01" value={form.valor} onChange={F('valor')} req ph="0,00"/>
+          <Inp label="Vencimento" type="date" value={form.venc} onChange={F('venc')} req/>
+          <Sel label="Tipo" value={form.tipo} onChange={F('tipo')} options={[{v:'despesa',l:'Despesa Operacional'},{v:'compra',l:'Compra de Mercadoria'}]}/>
+        </div>
+        <FormActions onClose={()=>setModal(false)} onSave={addDesp}/>
+      </Modal>
+    </div>
+  );
+};
+
+// Relatórios
+const Relatorios=({db})=>{
+  const [mes,setMes]=useState('2026-03');
+  const vM=db.vendas.filter(v=>v.data.startsWith(mes));
+  const cM=db.compras.filter(p=>p.data.startsWith(mes));
+  const dM=db.pagar.filter(p=>p.tipo==='despesa'&&p.venc.startsWith(mes));
+  const rec=vM.reduce((s,v)=>s+v.total,0);
+  const cmv=cM.reduce((s,p)=>s+p.total,0);
+  const lb=rec-cmv;
+  const desp=dM.reduce((s,d)=>s+d.valor,0);
+  const pis=vM.reduce((s,v)=>s+v.pis,0);
+  const cof=vM.reduce((s,v)=>s+v.cofins,0);
+  const cred=cM.filter(p=>db.fornecedores.find(s=>s.id===p.fornId)?.tipo==='PJ').reduce((s,p)=>s+p.total*0.0925,0);
+  const ll=lb-desp-pis-cof+cred;
+  const porCli=db.clientes.map(c=>({nome:c.razao.split(' ').slice(0,2).join(' '),val:vM.filter(v=>v.clientId===c.id).reduce((s,v)=>s+v.total,0)})).filter(x=>x.val>0).sort((a,b)=>b.val-a.val);
+  const porForn=db.fornecedores.map(s=>({nome:s.nome.split(' ').slice(0,2).join(' '),val:cM.filter(p=>p.fornId===s.id).reduce((s2,p)=>s2+p.total,0)})).filter(x=>x.val>0).sort((a,b)=>b.val-a.val);
+  const dre=[
+    ['(+) Receita Bruta',rec,'amber',false],
+    ['(−) CMV — Custo Mercadorias',-cmv,'red',false],
+    ['= Lucro Bruto',lb,lb>=0?'green':'red',true],
+    ['(−) Despesas Operacionais',-desp,'red',false],
+    ['(−) PIS (1,65% s/ vendas)',-pis,'red',false],
+    ['(−) COFINS (7,60% s/ vendas)',-cof,'red',false],
+    ['(+) Crédito PIS+COFINS (compras PJ)',cred,'green',false],
+    ['= Lucro Líquido Estimado',ll,ll>=0?'green':'red',true],
+  ];
+  return(
+    <div className="p-6 space-y-5 fade-up">
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-black text-slate-100">Relatórios</h2><p className="text-sm text-slate-500">DRE · Análises operacionais · Fiscal</p></div>
+        <div className="card px-3 py-2 flex items-center gap-2">
+          <span className="text-xs text-slate-500">Período:</span>
+          <input type="month" value={mes} onChange={e=>setMes(e.target.value)} className="text-sm font-bold text-amber-300 bg-transparent border-none focus:ring-0" style={{border:'none',background:'transparent'}}/>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+        <KPI label="Receita Bruta" value={R$(rec)} color="amber" icon="💰"/>
+        <KPI label="CMV" value={R$(cmv)} color="red" icon="📦"/>
+        <KPI label="Lucro Bruto" value={R$(lb)} color={lb>=0?'green':'red'} icon="📊"/>
+        <KPI label="Lucro Líquido" value={R$(ll)} color={ll>=0?'green':'red'} icon="📈"/>
+        <KPI label="Volume" value={`${Num(vM.reduce((s,v)=>s+(v.qtdKg||0),0)/1000,1)} ton`} color="blue" icon="⚖️"/>
+        <KPI label="Margem Liq." value={rec>0?`${Num(ll/rec*100,1)}%`:'—'} color={ll>=0?'green':'red'} icon="🎯"/>
+      </div>
+      <div className="card p-6">
+        <h3 className="font-black text-slate-100 text-lg mb-1">📊 DRE — Demonstrativo de Resultado</h3>
+        <p className="text-xs text-slate-500 mb-5">Régime de Lucro Real · Estimativa gerencial</p>
+        <div className="space-y-1">
+          {dre.map(([l,v,c,bold],i)=>{
+            const tc={amber:'text-amber-300',green:'text-green-300',red:'text-red-400'};
+            return(
+              <div key={i} className={`flex justify-between items-center py-2 px-3 rounded-lg ${bold?'mt-2':'opacity-90'}`} style={{background:bold?'rgba(255,255,255,.04)':'transparent',borderBottom:bold?'none':'1px solid rgba(255,255,255,.04)'}}>
+                <span className={`text-sm ${bold?'font-black text-slate-100':'text-slate-400'}`}>{l}</span>
+                <span className={`mono text-sm ${bold?'font-black':'font-semibold'} ${tc[c]}`}>{R$(v)}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-4 rounded-xl p-3 text-xs" style={{background:'rgba(59,130,246,.06)',border:'1px solid rgba(59,130,246,.15)'}}>
+          <span className="text-blue-400 font-bold">📌 PIS/COFINS:</span> <span className="text-blue-600">Débito: {R$(pis+cof)} · Crédito compras PJ: {R$(cred)} · Saldo a recolher: {R$(Math.max(0,pis+cof-cred))}</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {[[porCli,'👥 Vendas por Cliente',rec],[porForn,'🏭 Compras por Fornecedor',cmv]].map(([data,titulo,total],i)=>(
+          <div key={i} className="card p-5">
+            <h3 className="font-bold text-slate-200 mb-4">{titulo}</h3>
+            {data.length===0?<p className="text-sm text-slate-600">Nenhum registro no período.</p>:(
+              <table className="w-full text-sm">
+                <thead><tr className="text-xs text-slate-600 border-b" style={{borderColor:'var(--border)'}}>
+                  <th className="pb-2 text-left">Nome</th><th className="pb-2 text-right">Valor</th><th className="pb-2 text-right">%</th>
+                </tr></thead>
+                <tbody>{data.map((x,j)=>(
+                  <tr key={j} className="border-b" style={{borderColor:'var(--border)'}}>
+                    <td className="py-2 text-xs text-slate-300">{x.nome}</td>
+                    <td className="py-2 text-right mono text-xs font-bold text-slate-200">{R$(x.val)}</td>
+                    <td className="py-2 text-right text-xs text-amber-500">{total>0?Num(x.val/total*100,0):0}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ═══ AI ASSISTANT ═══
+const SYSTEM_PROMPT=`Você é o assistente de IA interno da LIONFER SUCATAS METÁLICAS — empresa de compra e venda de sucata metálica em São Paulo, regime Lucro Real, NCM 7204.
+
+REGRAS FISCAIS IMPORTANTES:
+- ICMS: Diferido (CST 51) conforme Art. 392 RICMS/SP
+- CFOP: 5101 (intraestadual SP→SP) ou 6101 (interestadual)
+- PIS: 1,65% sobre vendas (não cumulativo, Lucro Real)
+- COFINS: 7,60% sobre vendas (não cumulativo)
+- Crédito PIS+COFINS: gerado apenas em compras de Pessoa Jurídica
+- Fornecedores PF (catadores): Lionfer deve emitir NF de Entrada CFOP 1.101
+
+VOCÊ PODE:
+- Registrar compras, vendas, clientes, fornecedores, produtos, despesas
+- Consultar qualquer dado do sistema
+- Navegar entre módulos
+- Baixar contas a pagar/receber
+- Emitir NF-e (simulação)
+- Calcular impostos, margens, totais
+- Responder dúvidas fiscais e operacionais
+
+FORMATO: Responda em português brasileiro. Seja direto e objetivo. Ao usar uma ferramenta, informe o que está fazendo. Após executar, confirme o que foi feito com os dados relevantes.`;
+
+const TOOLS=[
+  {name:'consultar',description:'Consulta dados do sistema. Entidades: clientes, fornecedores, produtos, compras, vendas, nfes, pagar, receber',input_schema:{type:'object',properties:{entidade:{type:'string',enum:['clientes','fornecedores','produtos','compras','vendas','nfes','pagar','receber']}},required:['entidade']}},
+  {name:'criar_cliente',description:'Cadastra novo cliente',input_schema:{type:'object',properties:{razao:{type:'string'},cnpj:{type:'string'},ie:{type:'string'},cidade:{type:'string'},uf:{type:'string'},end:{type:'string'},tel:{type:'string'},email:{type:'string'}},required:['razao','cnpj']}},
+  {name:'criar_fornecedor',description:'Cadastra novo fornecedor PF ou PJ',input_schema:{type:'object',properties:{tipo:{type:'string',enum:['PF','PJ']},nome:{type:'string'},doc:{type:'string'},rg_ie:{type:'string'},cidade:{type:'string'},uf:{type:'string'},tel:{type:'string'},pix:{type:'string'}},required:['tipo','nome','doc']}},
+  {name:'criar_produto',description:'Cadastra novo produto/tipo de sucata',input_schema:{type:'object',properties:{nome:{type:'string'},ncm:{type:'string'},un:{type:'string',enum:['TON','KG']},precoRef:{type:'number'},descNfe:{type:'string'}},required:['nome','ncm']}},
+  {name:'registrar_compra',description:'Registra entrada de sucata. pesoLiq e total são calculados automaticamente.',input_schema:{type:'object',properties:{fornNome:{type:'string',description:'nome ou parte do nome do fornecedor'},prodNome:{type:'string',description:'nome ou parte do produto'},pesoBruto:{type:'number'},tara:{type:'number'},precoTon:{type:'number'},data:{type:'string',description:'YYYY-MM-DD'},pag:{type:'string',enum:['PIX','TED','Dinheiro','Cheque']},placa:{type:'string'},obs:{type:'string'}},required:['fornNome','prodNome','pesoBruto','tara','precoTon']}},
+  {name:'registrar_venda',description:'Registra venda para siderúrgica. CFOP, PIS e COFINS calculados automaticamente.',input_schema:{type:'object',properties:{clienteNome:{type:'string'},prodNome:{type:'string'},qtdKg:{type:'number'},precoTon:{type:'number'},data:{type:'string'},venc:{type:'string'}},required:['clienteNome','prodNome','qtdKg','precoTon']}},
+  {name:'emitir_nfe',description:'Emite NF-e para uma venda em rascunho',input_schema:{type:'object',properties:{vendaId:{type:'string',description:'ID da venda ou "ultima" para a última venda'}},required:['vendaId']}},
+  {name:'baixar_pagamento',description:'Marca uma conta a pagar como paga',input_schema:{type:'object',properties:{id:{type:'string',description:'ID da conta ou parte da descrição'}},required:['id']}},
+  {name:'baixar_recebimento',description:'Marca uma conta a receber como recebida',input_schema:{type:'object',properties:{id:{type:'string',description:'ID da conta ou parte da descrição'}},required:['id']}},
+  {name:'lancar_despesa',description:'Lança uma despesa operacional',input_schema:{type:'object',properties:{desc:{type:'string'},valor:{type:'number'},venc:{type:'string'},tipo:{type:'string',enum:['despesa','compra']}},required:['desc','valor','venc']}},
+  {name:'navegar',description:'Navega para um módulo do sistema',input_schema:{type:'object',properties:{pagina:{type:'string',enum:['dashboard','clientes','fornecedores','produtos','compras','vendas','nfe','financeiro','relatorios']}},required:['pagina']}},
+  {name:'gerar_relatorio',description:'Gera sumário financeiro de um mês',input_schema:{type:'object',properties:{mes:{type:'string',description:'YYYY-MM'}},required:['mes']}},
+];
+
+const AIAssistant=({db,setDb,setPage,apiKey,onNeedKey})=>{
+  const [msgs,setMsgs]=useState([{role:'ai',content:'Olá! Sou o assistente IA da Lionfer. Posso registrar compras, vendas, clientes, emitir NF-e, consultar relatórios — tudo por aqui. O que você precisa?'}]);
+  const [input,setInput]=useState('');
+  const [loading,setLoading]=useState(false);
+  const endRef=useRef(null);
+  const dbRef=useRef(db);
+  useEffect(()=>{dbRef.current=db;},[db]);
+  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth'});},[msgs,loading]);
+
+  const executeTool=useCallback((name,inp)=>{
+    const d=dbRef.current;
+    const find=(arr,nome)=>arr.find(x=>(x.nome||x.razao||x.desc||'').toLowerCase().includes((nome||'').toLowerCase()));
+    switch(name){
+      case 'consultar':return JSON.stringify(d[inp.entidade]||[]);
+      case 'criar_cliente':{
+        const nc={...inp,id:uid(),ativo:true,uf:inp.uf||'SP'};
+        setDb(prev=>({...prev,clientes:[...prev.clientes,nc]}));
+        return JSON.stringify({ok:true,id:nc.id,razao:nc.razao});
+      }
+      case 'criar_fornecedor':{
+        const nf={...inp,id:uid(),ativo:true,uf:inp.uf||'SP'};
+        setDb(prev=>({...prev,fornecedores:[...prev.fornecedores,nf]}));
+        return JSON.stringify({ok:true,id:nf.id,nome:nf.nome});
+      }
+      case 'criar_produto':{
+        const np={...inp,id:uid(),un:inp.un||'TON'};
+        setDb(prev=>({...prev,produtos:[...prev.produtos,np]}));
+        return JSON.stringify({ok:true,id:np.id,nome:np.nome});
+      }
+      case 'registrar_compra':{
+        const forn=find(d.fornecedores,inp.fornNome);
+        const prod=find(d.produtos,inp.prodNome);
+        if(!forn)return JSON.stringify({erro:`Fornecedor não encontrado: ${inp.fornNome}`});
+        if(!prod)return JSON.stringify({erro:`Produto não encontrado: ${inp.prodNome}`});
+        const liq=Math.max(0,(inp.pesoBruto||0)-(inp.tara||0));
+        const total=(liq/1000)*(inp.precoTon||0);
+        const nc={id:uid(),fornId:forn.id,prodId:prod.id,data:inp.data||hoje(),pesoBruto:inp.pesoBruto,tara:inp.tara,pesoLiq:liq,precoTon:inp.precoTon,total,pag:inp.pag||'PIX',placa:inp.placa||'',obs:inp.obs||'',status:'pendente'};
+        const pay={id:uid(),desc:`Compra sucata - ${forn.nome}`,valor:total,venc:inp.data||hoje(),status:'aberto',pago_em:null,tipo:'compra'};
+        setDb(prev=>({...prev,compras:[...prev.compras,nc],pagar:[...prev.pagar,pay]}));
+        return JSON.stringify({ok:true,id:nc.id,fornecedor:forn.nome,produto:prod.nome,pesoLiq:liq,total,contaPagar:pay.id});
+      }
+      case 'registrar_venda':{
+        const cli=find(d.clientes,inp.clienteNome);
+        const prod=find(d.produtos,inp.prodNome);
+        if(!cli)return JSON.stringify({erro:`Cliente não encontrado: ${inp.clienteNome}`});
+        if(!prod)return JSON.stringify({erro:`Produto não encontrado: ${inp.prodNome}`});
+        const ton=(inp.qtdKg||0)/1000;
+        const total=ton*(inp.precoTon||0);
+        const pis=total*0.0165; const cofins=total*0.076;
+        const cfop=cli.uf&&cli.uf!=='SP'?'6101':'5101';
+        const nv={id:uid(),clientId:cli.id,prodId:prod.id,data:inp.data||hoje(),qtdKg:inp.qtdKg,precoTon:inp.precoTon,total,pis,cofins,cfop,cst:'51',status:'rascunho',nfeId:null,venc:inp.venc||hoje()};
+        const rec={id:uid(),desc:`Venda - ${cli.razao}`,valor:total,venc:inp.venc||inp.data||hoje(),status:'aberto',recebido_em:null,tipo:'venda'};
+        setDb(prev=>({...prev,vendas:[...prev.vendas,nv],receber:[...prev.receber,rec]}));
+        return JSON.stringify({ok:true,id:nv.id,cliente:cli.razao,total,pis,cofins,cfop,status:'rascunho'});
+      }
+      case 'emitir_nfe':{
+        const v=inp.vendaId==='ultima'?d.vendas.filter(v=>v.status==='rascunho').at(-1):d.vendas.find(v=>v.id===inp.vendaId);
+        if(!v)return JSON.stringify({erro:'Venda não encontrada ou já tem NF-e.'});
+        if(v.status==='nfe_emitida')return JSON.stringify({erro:'Esta venda já possui NF-e autorizada.'});
+        const num=String(d.nfes.length+1).padStart(6,'0');
+        const nfe={id:uid(),vendaId:v.id,numero:num,serie:'1',chave:key44(),protocolo:proto(),status:'autorizada',emissao:hoje(),valor:v.total};
+        setDb(prev=>({...prev,nfes:[...prev.nfes,nfe],vendas:prev.vendas.map(s=>s.id===v.id?{...s,status:'nfe_emitida',nfeId:nfe.id}:s)}));
+        return JSON.stringify({ok:true,numero:num,protocolo:nfe.protocolo,chave:nfe.chave.substring(0,20)+'...',valor:v.total});
+      }
+      case 'baixar_pagamento':{
+        const p=d.pagar.find(x=>x.id===inp.id||x.desc.toLowerCase().includes(inp.id.toLowerCase()));
+        if(!p)return JSON.stringify({erro:'Conta a pagar não encontrada.'});
+        setDb(prev=>({...prev,pagar:prev.pagar.map(x=>x.id===p.id?{...x,status:'pago',pago_em:hoje()}:x)}));
+        return JSON.stringify({ok:true,desc:p.desc,valor:p.valor,baixado_em:hoje()});
+      }
+      case 'baixar_recebimento':{
+        const r=d.receber.find(x=>x.id===inp.id||x.desc.toLowerCase().includes(inp.id.toLowerCase()));
+        if(!r)return JSON.stringify({erro:'Conta a receber não encontrada.'});
+        setDb(prev=>({...prev,receber:prev.receber.map(x=>x.id===r.id?{...x,status:'recebido',recebido_em:hoje()}:x)}));
+        return JSON.stringify({ok:true,desc:r.desc,valor:r.valor,recebido_em:hoje()});
+      }
+      case 'lancar_despesa':{
+        const nd={id:uid(),desc:inp.desc,valor:inp.valor,venc:inp.venc||hoje(),tipo:inp.tipo||'despesa',status:'aberto',pago_em:null};
+        setDb(prev=>({...prev,pagar:[...prev.pagar,nd]}));
+        return JSON.stringify({ok:true,id:nd.id,desc:nd.desc,valor:nd.valor});
+      }
+      case 'navegar':
+        setPage(inp.pagina);
+        return JSON.stringify({ok:true,pagina:inp.pagina});
+      case 'gerar_relatorio':{
+        const m=inp.mes;
+        const vM=d.vendas.filter(v=>v.data.startsWith(m));
+        const cM=d.compras.filter(p=>p.data.startsWith(m));
+        const rec=vM.reduce((s,v)=>s+v.total,0);
+        const cmv=cM.reduce((s,p)=>s+p.total,0);
+        const pis=vM.reduce((s,v)=>s+v.pis,0);
+        const cof=vM.reduce((s,v)=>s+v.cofins,0);
+        const cred=cM.filter(p=>d.fornecedores.find(s=>s.id===p.fornId)?.tipo==='PJ').reduce((s,p)=>s+p.total*0.0925,0);
+        return JSON.stringify({mes:m,receita:rec,cmv,lucroBruto:rec-cmv,pis,cofins:cof,credito:cred,lucroLiquido:rec-cmv-pis-cof+cred,numVendas:vM.length,numCompras:cM.length});
+      }
+      default:return JSON.stringify({erro:'Ferramenta desconhecida'});
+    }
+  },[setDb,setPage]);
+
+  const send=async()=>{
+    const txt=input.trim();
+    if(!txt||loading)return;
+    if(!apiKey){onNeedKey();return;}
+    setInput('');
+    setMsgs(m=>[...m,{role:'user',content:txt}]);
+    setLoading(true);
+    const history=[{role:'user',content:txt}];
+    const toolMsgs=[];
+    try{
+      let iteration=0;
+      while(iteration<6){
+        iteration++;
+        const res=await fetch('https://api.anthropic.com/v1/messages',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-ipc':'true'},
+          body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:2000,system:SYSTEM_PROMPT+'\n\nDADOS ATUAIS DO SISTEMA:\n'+JSON.stringify({clientes:dbRef.current.clientes.map(c=>({id:c.id,razao:c.razao,cnpj:c.cnpj,uf:c.uf,ativo:c.ativo})),fornecedores:dbRef.current.fornecedores.map(s=>({id:s.id,nome:s.nome,tipo:s.tipo,doc:s.doc,uf:s.uf,ativo:s.ativo})),produtos:dbRef.current.produtos.map(p=>({id:p.id,nome:p.nome,ncm:p.ncm,precoRef:p.precoRef})),resumo:{totalCompras:dbRef.current.compras.length,totalVendas:dbRef.current.vendas.length,vendasPendentes:dbRef.current.vendas.filter(v=>v.status==='rascunho').length,aPagar:dbRef.current.pagar.filter(p=>p.status==='aberto').length,aReceber:dbRef.current.receber.filter(r=>r.status==='aberto').length}}),messages:[...history,...toolMsgs],tools:TOOLS})
+        });
+        const data=await res.json();
+        if(data.error)throw new Error(data.error.message||'Erro na API');
+        if(data.stop_reason==='tool_use'){
+          const toolUses=data.content.filter(b=>b.type==='tool_use');
+          const toolResults=[];
+          const toolNames=[];
+          for(const tu of toolUses){
+            const result=executeTool(tu.name,tu.input);
+            toolResults.push({type:'tool_result',tool_use_id:tu.id,content:result});
+            toolNames.push(tu.name);
+          }
+          toolMsgs.push({role:'assistant',content:data.content});
+          toolMsgs.push({role:'user',content:toolResults});
+          setMsgs(m=>[...m,{role:'tool',content:toolNames}]);
+        } else {
+          const txt2=data.content.filter(b=>b.type==='text').map(b=>b.text).join('\n');
+          setMsgs(m=>[...m,{role:'ai',content:txt2}]);
+          break;
+        }
+      }
+    }catch(e){
+      setMsgs(m=>[...m,{role:'ai',content:`⚠️ Erro: ${e.message}\n\nVerifique se a chave de API está correta nas configurações.`}]);
+    }
+    setLoading(false);
+  };
+
+  const SUGESTOES=['Qual é o lucro de março?','Registrar venda de 20 ton para Gerdau a R$560/ton','Cadastrar fornecedor PF João Silva CPF 111.222.333-44','Listar todas as contas a pagar em aberto','Emitir NF-e para última venda','Mostre o relatório de março'];
+
+  return(
+    <div className="flex flex-col h-full" style={{borderLeft:'1px solid var(--border)'}}>
+      <div className="px-4 py-3 flex items-center gap-2" style={{borderBottom:'1px solid var(--border)',background:'rgba(245,158,11,.04)'}}>
+        <div className="w-2 h-2 rounded-full bg-amber-500 glow"/>
+        <span className="font-black text-amber-400 text-sm tracking-widest mono">ASSISTENTE IA</span>
+        <span className="ml-auto text-xs text-slate-600">Claude Sonnet</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
+        {msgs.map((m,i)=>(
+          <div key={i} className={`text-xs leading-relaxed ${m.role==='user'?'ai-msg-user p-3 text-blue-200':m.role==='tool'?'ai-msg-tool p-2 flex items-center gap-2':'ai-msg-ai p-3 text-slate-300'}`}>
+            {m.role==='tool'?<><span className="text-green-400 font-bold">⚙</span><span className="text-green-400 font-semibold">Executando: {m.content.join(', ')}</span></> :m.content}
+          </div>
+        ))}
+        {loading&&<div className="ai-typing"><span/><span/><span/><span className="text-xs text-slate-500 ml-2">Processando...</span></div>}
+        <div ref={endRef}/>
+      </div>
+      {msgs.length<=1&&(
+        <div className="px-3 pb-2 grid grid-cols-2 gap-1.5">
+          {SUGESTOES.map((s,i)=>(
+            <button key={i} onClick={()=>setInput(s)} className="text-left text-xs px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-300 transition" style={{background:'rgba(255,255,255,.03)',border:'1px solid var(--border)'}}>
+              {s.length>30?s.substring(0,30)+'...':s}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="p-3" style={{borderTop:'1px solid var(--border)'}}>
+        <div className="flex gap-2">
+          <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&!e.shiftKey&&send()} placeholder="Digite um comando..." className="flex-1 border rounded-xl px-3 py-2 text-xs"/>
+          <button onClick={send} disabled={loading||!input.trim()} className="btn-primary w-9 h-9 flex items-center justify-center text-base disabled:opacity-30">→</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ═══ SETTINGS (API KEY) ═══
+const Settings=({apiKey,setApiKey,onClose})=>{
+  const [k,setK]=useState(apiKey||'');
+  const salvar=()=>{localStorage.setItem('lionfer_apikey',k);setApiKey(k);onClose();};
+  return(
+    <Modal open title="⚙️ Configurações — Assistente IA" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="rounded-xl p-4" style={{background:'rgba(245,158,11,.05)',border:'1px solid rgba(245,158,11,.2)'}}>
+          <p className="text-sm font-bold text-amber-400 mb-2">🔑 Chave de API Anthropic</p>
+          <p className="text-xs text-slate-500">Obtenha sua chave em <strong className="text-blue-400">console.anthropic.com</strong>. Ela é armazenada apenas no seu navegador (localStorage) e nunca enviada a terceiros.</p>
+        </div>
+        <Inp label="API Key (sk-ant-...)" value={k} onChange={setK} ph="sk-ant-api03-..." type="password"/>
+        <div className="text-xs text-slate-600 space-y-1">
+          <p>• A chave é usada apenas para o assistente IA.</p>
+          <p>• Todas as outras funções do sistema funcionam sem ela.</p>
+          <p>• Custo estimado: ~R$ 0,05 por conversa curta.</p>
+        </div>
+      </div>
+      <FormActions onClose={onClose} onSave={salvar} saveLabel="Salvar Configurações"/>
+    </Modal>
+  );
+};
+
+// ═══ SIDEBAR ═══
+const NAV=[
+  {id:'dashboard',l:'Dashboard',ic:'◈'},
+  {id:'clientes',l:'Clientes',ic:'⬡'},
+  {id:'fornecedores',l:'Fornecedores',ic:'⬢'},
+  {id:'produtos',l:'Produtos',ic:'◆'},
+  {id:'compras',l:'Compras',ic:'⟁'},
+  {id:'vendas',l:'Vendas',ic:'⟀'},
+  {id:'nfe',l:'NF-e SEFAZ',ic:'◉'},
+  {id:'financeiro',l:'Financeiro',ic:'⊕'},
+  {id:'relatorios',l:'Relatórios',ic:'▦'},
+];
+const Sidebar=({page,setPage,user,onLogout,db,onSettings})=>{
+  const pend=db.vendas.filter(v=>v.status==='rascunho').length;
+  const aVencer=db.pagar.filter(p=>{
+    if(p.status!=='aberto')return false;
+    const d=new Date(p.venc+'T12:00');
+    const t=new Date();t.setHours(0,0,0,0);
+    return d<=new Date(t.getTime()+3*24*3600*1000);
+  }).length;
+  return(
+    <div className="w-48 min-h-screen flex flex-col flex-shrink-0" style={{background:'var(--sidebar)',borderRight:'1px solid var(--border)'}}>
+      <div className="p-4" style={{borderBottom:'1px solid var(--border)'}}>
+        <div className="mono font-black text-amber-400 tracking-[.3em] text-sm">LIONFER</div>
+        <div className="text-slate-600 text-xs mt-0.5 mono">SISTEMA DE GESTÃO</div>
+      </div>
+      <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
+        {NAV.map(n=>{
+          const bdg=n.id==='vendas'&&pend>0?pend:n.id==='financeiro'&&aVencer>0?aVencer:0;
+          return(
+            <button key={n.id} onClick={()=>setPage(n.id)} className={`sidebar-btn w-full text-left px-3 py-2 rounded-xl flex items-center gap-2.5 text-sm ${page===n.id?'active':'text-slate-600 hover:text-slate-400'}`}>
+              <span className="mono text-base w-4 text-center flex-shrink-0">{n.ic}</span>
+              <span className="flex-1 truncate text-xs font-semibold">{n.l}</span>
+              {bdg>0&&<span className="text-xs font-black px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30">{bdg}</span>}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="p-3" style={{borderTop:'1px solid var(--border)'}}>
+        <div className="text-xs text-slate-400 font-semibold truncate">{user.nome}</div>
+        <div className="text-xs text-slate-600 mono">{user.perfil}</div>
+        <div className="flex gap-2 mt-2">
+          <button onClick={onSettings} className="text-xs text-slate-600 hover:text-amber-400 transition">⚙ Config</button>
+          <span className="text-slate-700">·</span>
+          <button onClick={onLogout} className="text-xs text-slate-600 hover:text-slate-300 transition">Sair</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ═══ APP ═══
+const App=()=>{
+  const [user,setUser]=useState(null);
+  const [page,setPage]=useState('dashboard');
+  const [settings,setSettings]=useState(false);
+  const [apiKey,setApiKey]=useState(()=>localStorage.getItem('lionfer_apikey')||'');
+
+  const initDb=()=>{
+    const saved=loadLS();
+    if(saved)return saved;
+    return{clientes:INIT_CLIENTES,fornecedores:INIT_FORNECEDORES,produtos:INIT_PRODUTOS,compras:INIT_COMPRAS,vendas:INIT_VENDAS,nfes:INIT_NFES,pagar:INIT_PAGAR,receber:INIT_RECEBER};
+  };
+  const [db,setDbRaw]=useState(initDb);
+  const setDb=useCallback(updater=>{
+    setDbRaw(prev=>{
+      const next=typeof updater==='function'?updater(prev):updater;
+      saveLS(next);
+      return next;
+    });
+  },[]);
+
+  if(!user)return <Login onLogin={u=>{setUser(u);setPage('dashboard');}}/>;
+
+  const renderPage=()=>{
+    switch(page){
+      case 'dashboard':return <Dashboard db={db} setPage={setPage}/>;
+      case 'clientes':return <Clientes db={db} setDb={setDb}/>;
+      case 'fornecedores':return <Fornecedores db={db} setDb={setDb}/>;
+      case 'produtos':return <Produtos db={db} setDb={setDb}/>;
+      case 'compras':return <Compras db={db} setDb={setDb}/>;
+      case 'vendas':return <Vendas db={db} setDb={setDb}/>;
+      case 'nfe':return <NFe db={db}/>;
+      case 'financeiro':return <Financeiro db={db} setDb={setDb}/>;
+      case 'relatorios':return <Relatorios db={db}/>;
+      default:return null;
+    }
+  };
+
+  return(
+    <div className="flex min-h-screen" style={{background:'var(--bg)'}}>
+      <Sidebar page={page} setPage={setPage} user={user} onLogout={()=>setUser(null)} db={db} onSettings={()=>setSettings(true)}/>
+      <main className="flex-1 overflow-auto min-h-screen">{renderPage()}</main>
+      <div className="w-72 flex-shrink-0 min-h-screen flex flex-col" style={{background:'var(--sidebar)'}}>
+        <AIAssistant db={db} setDb={setDb} setPage={setPage} apiKey={apiKey} onNeedKey={()=>setSettings(true)}/>
+      </div>
+      {settings&&<Settings apiKey={apiKey} setApiKey={setApiKey} onClose={()=>setSettings(false)}/>}
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
